@@ -1,5 +1,5 @@
 // Lógica de la interfaz
-let showRes=false,reports=[],uid='local',admin=false,tab='map',zoom=1,draft=null,cat=null;
+let openId=null,showRes=false,reports=[],uid='local',admin=false,tab='map',zoom=1,draft=null,cat=null;
 const $=s=>document.querySelector(s);
 const esc=s=>{const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
 const ban=t=>{const b=$('#ban');b.textContent=t;b.style.display='block'};
@@ -11,7 +11,7 @@ function init(){
     if(admin){admin=false}else{const p=prompt('PIN de administrador:');if(p===ADMIN_PIN)admin=true;else if(p!==null)alert('PIN incorrecto')}
     $('#adm').textContent=admin?'🔓 Admin':'🔒 Admin';draw();
   };
-  Storage.subscribe(l=>{reports=l;draw()});
+  Storage.subscribe(l=>{reports=l;draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)});
 }
 const save=r=>Storage.add(r);
 const patch=(id,d)=>Storage.update(id,d);
@@ -56,6 +56,7 @@ function form(){
   s.innerHTML=`<b>Nuevo reporte</b><label>¿Qué pasa?</label><div class="cats">${Object.entries(CATS).map(([k,v])=>`<button data-c="${k}">${v[0]}<br>${v[1]}</button>`).join('')}</div>
   <p class="mut" style="margin:10px 0 0">📍 Zona detectada: <b>${esc(draft.place)}</b></p>
   <label>Descripción breve</label><textarea id="ds" rows="3" maxlength="300" placeholder="Ej. No hay agua en los baños (planta alta)"></textarea>
+  <small class="mut" style="display:block;margin-top:4px">🔒 Reporte anónimo: no escribas nombres ni datos personales. Se guarda solo la ubicación, la categoría y tu descripción.</small>
   <p style="display:flex;gap:8px;margin:12px 0 0"><button class="btn p" id="ok">Enviar reporte</button><button class="btn" id="no">Cancelar</button></p><small class="mut" id="er"></small>`;
   s.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;s.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
   $('#no').onclick=close;
@@ -67,17 +68,18 @@ function form(){
   };
 }
 function detail(id){
+  openId=id;
   const r=reports.find(x=>x.id===id);if(!r)return;
   const s=$('#sheet');s.classList.add('show');draft=null;
   const voted=(r.voters||[]).includes(uid);
   s.innerHTML=`<b>${CATS[r.cat][0]} ${CATS[r.cat][1]}</b> <span class="tag" style="background:${ST[r.status][1]}">${ST[r.status][0]}</span><p>${esc(r.desc)}</p><small class="mut">${esc(r.place)} · ${new Date(r.ts).toLocaleString('es-MX')}</small>
-  <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="vt" ${voted?'disabled':''}>👍 Yo también lo vi (${(r.voters||[]).length})</button><button class="btn" id="cl">Cerrar</button></p>
+  <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="vt">${voted?'✅ Ya lo viste ('+(r.voters||[]).length+') · quitar':'👍 Yo también lo vi ('+(r.voters||[]).length+')'}</button><button class="btn" id="cl">Cerrar</button></p>
   ${admin?`<label>Estado (solo administrador)</label><p style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(ST).map(([k,v])=>`<button class="btn" data-s="${k}">${v[0]}</button>`).join('')}<button class="btn" id="dl" style="color:var(--r)">🗑️ Eliminar</button></p>`:''}`;
   $('#cl').onclick=close;
-  $('#vt').onclick=async()=>{await patch(id,{voters:[...(r.voters||[]),uid]});detail(id)};
+  $('#vt').onclick=()=>patch(id,voted?{unvoters:[uid]}:{voters:[uid]});
   const dl=$('#dl');if(dl)dl.onclick=async()=>{if(!confirm('¿Eliminar este reporte definitivamente?'))return;await remove(id);close()};
   s.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{await patch(id,{status:b.dataset.s,doneTs:b.dataset.s==='resuelto'?Date.now():null});close()});
 }
-function close(){draft=null;$('#sheet').classList.remove('show');draw()}
+function close(){openId=null;draft=null;$('#sheet').classList.remove('show');draw()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;close()});
 init();

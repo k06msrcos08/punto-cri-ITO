@@ -16,7 +16,9 @@ const Storage=(()=>{
       async add(r){try{await col.add(r)}catch(e){fail(e)}},
       async update(id,data){
         try{
-          if(data.voters)data={...data,voters:firebase.firestore.FieldValue.arrayUnion(...data.voters)};
+          const F=firebase.firestore.FieldValue;
+          if(data.voters)data={...data,voters:F.arrayUnion(...data.voters)};
+          if(data.unvoters){data={voters:F.arrayRemove(...data.unvoters)}}
           await col.doc(id).update(data);
         }catch(e){fail(e)}
       },
@@ -35,7 +37,15 @@ const Storage=(()=>{
     userId:uid,
     subscribe(f){subs.push(f);f(read())},
     async add(r){const l=read();r.id='r'+Date.now()+Math.random().toString(36).slice(2,6);l.push(r);write(l);notify()},
-    async update(id,data){const l=read();const r=l.find(x=>x.id===id);if(r)Object.assign(r,data);write(l);notify()},
+    async update(id,data){
+      const l=read();const r=l.find(x=>x.id===id);
+      if(r){
+        if(data.voters){r.voters=[...new Set([...(r.voters||[]),...data.voters])];delete data.voters}
+        if(data.unvoters){r.voters=(r.voters||[]).filter(v=>!data.unvoters.includes(v));delete data.unvoters}
+        Object.assign(r,data);
+      }
+      write(l);notify()
+    },
     async remove(id){write(read().filter(r=>r.id!==id));notify()}
   };
 })();

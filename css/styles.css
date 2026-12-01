@@ -30,3 +30,17 @@ select,textarea,input{width:100%;padding:8px;border:1px solid var(--br);border-r
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .kpis b{font-size:24px;display:block}
 #ban{background:#e0a21b33;padding:6px 14px;font-size:13px;display:none}
+
+/* Encabezado compacto */
+header{padding:6px 12px;gap:6px 12px;flex-wrap:wrap;justify-content:flex-start}
+.brand{display:flex;align-items:baseline;gap:8px}
+h1{font-size:16px;white-space:nowrap}
+header small{font-size:12px}
+nav{padding:0}
+.right{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px}
+nav button,.btn{padding:4px 10px;font-size:13px}
+#tools{gap:4px}
+@media(max-width:700px){
+  .brand small{display:none}
+  #hint:not([style*="color"]){display:none}
+}
