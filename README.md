@@ -13,11 +13,14 @@ Mapa colaborativo de incidencias ambientales del Instituto Tecnológico de Oaxac
 - js/firebase-config.js: datos de tu proyecto Firebase
 - js/storage.js: guardado de reportes (Firebase o localStorage)
 - js/app.js: mapa, formulario, lista y estadísticas
+- img/favicon.svg, favicon-32.png, icon-180.png: icono de la pestaña y de la pantalla de inicio
+- docs/reglas_firestore.rules: reglas de seguridad para pegar en Firebase
 - img/croquis.jpg: croquis del ITO en alta definición (3456 px de ancho)
 - docs/Documentacion_Punto_Cri-ITO.docx: documentación del proyecto
 
 ## Administrador
-Botón "Admin" y PIN en js/data.js (constante ADMIN_PIN). Permite cambiar el estado de los reportes y eliminarlos. Cambia el PIN antes de publicar.
+Con Firebase configurado, el botón "Admin" pide correo y contraseña (Firebase Authentication). Las cuentas se crean en la consola de Firebase (Authentication > Users) y solo los correos incluidos en las reglas de Firestore (docs/reglas_firestore.rules) pueden cambiar el estado de los reportes y eliminarlos.
+Sin Firebase (modo local) se usa el PIN de js/data.js (constante ADMIN_PIN), solo para pruebas.
 
 ## Datos y privacidad
 La plataforma no pide nombre, correo ni teléfono. Cada dispositivo genera un identificador aleatorio solo para evitar votos repetidos.

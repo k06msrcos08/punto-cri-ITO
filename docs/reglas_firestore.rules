@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Correos autorizados como administradores (en minúsculas).
+    function esAdmin() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'usuarioprueba1@ejemplo.com'
+          // , 'admin2@correo.com'
+          // , 'admin3@correo.com'
+          // , 'admin4@correo.com'
+        ];
+    }
+
+    match /reportes/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.desc is string
+                    && request.resource.data.desc.size() <= 300;
+      // Cualquiera puede votar (solo cambia "voters"); el resto lo hacen los administradores.
+      allow update: if esAdmin()
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voters']);
+      allow delete: if esAdmin();
+    }
+  }
+}
