@@ -1,5 +1,5 @@
 // Lógica de la interfaz
-let openId=null,showRes=false,reports=[],uid='local',admin=false,tab='map',view={z:1,x:0,y:0,set:false},draft=null,cat=null,lf='activos',lc='todas';
+let openId=null,showRes=false,reports=[],uid='local',admin=false,adminEmail=null,tab='map',view={z:1,x:0,y:0,set:false},draft=null,cat=null,lf='activos',lc='todas';
 const $=s=>document.querySelector(s);
 const esc=s=>{const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
 const ban=t=>{const b=$('#ban');b.textContent=t;b.style.display='block'};
@@ -12,10 +12,20 @@ const stag=s=>ST[s]?`<span class="tag" style="background:${ST[s][1]}">${ST[s][0]
 function init(){
   uid=Storage.userId();
   const lv=$('#live');lv.textContent=Storage.mode==='nube'?'En vivo':'Solo en este equipo';if(Storage.mode!=='nube')lv.classList.add('off');
-  $('#adm').onclick=()=>{
-    if(admin){admin=false}else{const p=prompt('PIN de administrador:');if(p===ADMIN_PIN)admin=true;else if(p!==null)alert('PIN incorrecto')}
-    $('#adm').textContent=admin?'🔓 Admin':'🔒 Admin';$('#adm').classList.toggle('p',admin);draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId);
-  };
+  const A=Storage.auth;
+  const paintAdm=()=>{const b=$('#adm');b.textContent=admin?'🔓 Admin':'🔒 Admin';b.classList.toggle('p',admin);b.title=admin&&adminEmail?'Sesión: '+adminEmail+' (clic para salir)':'Iniciar sesión como administrador'};
+  const refresh=()=>{paintAdm();draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)};
+  if(A.available){
+    // Administración con cuentas de Firebase (correo y contraseña)
+    A.onChange(email=>{admin=!!email;adminEmail=email;refresh()});
+    $('#adm').onclick=()=>{if(admin){A.logout()}else loginForm()};
+  }else{
+    // Sin Firebase (modo local): se usa el PIN de data.js
+    $('#adm').onclick=()=>{
+      if(admin){admin=false}else{const p=prompt('PIN de administrador:');if(p===ADMIN_PIN)admin=true;else if(p!==null)alert('PIN incorrecto')}
+      refresh();
+    };
+  }
   $('#scrim').onclick=close;
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('show'))close()});
   Storage.subscribe(l=>{reports=l;draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)});
@@ -55,13 +65,18 @@ function mapView(){
   const dims=()=>{const w=sc.clientWidth,h=sc.clientHeight,r=(img.naturalWidth?img.naturalHeight/img.naturalWidth:1.2447);return{w,h,sh:w*r}};
   const minZ=()=>{const d=dims();return Math.min(1,d.h/d.sh)};
   const clamp=()=>{
-    const d=dims();view.z=Math.max(minZ(),Math.min(6,view.z));
+    const d=dims();
+    if(!d.w||!d.h)return false; // mapa oculto o sin tamaño todavía
+    if(![view.z,view.x,view.y].every(Number.isFinite)){view.z=1;view.x=0;view.y=0}
+    view.z=Math.max(minZ(),Math.min(6,view.z));
     const W=d.w*view.z,H=d.sh*view.z;
     view.x=W<=d.w?(d.w-W)/2:Math.min(0,Math.max(d.w-W,view.x));
     view.y=H<=d.h?(d.h-H)/2:Math.min(0,Math.max(d.h-H,view.y));
+    return true;
   };
-  const apply=(anim)=>{
-    clamp();st.classList.toggle('anim',!!anim);
+  const apply=(anim,tries=0)=>{
+    if(!clamp()){if(tries<20)requestAnimationFrame(()=>apply(anim,tries+1));return}
+    st.classList.toggle('anim',!!anim);
     st.style.setProperty('--z',view.z);
     st.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`;
   };
@@ -182,6 +197,24 @@ function detail(id){
   $('#vt').onclick=()=>patch(id,voted?{unvoters:[uid]}:{voters:[uid]});
   const dl=$('#dl');if(dl)dl.onclick=async()=>{if(!confirm('¿Eliminar este reporte definitivamente?'))return;await remove(id);close()};
   s.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{await patch(id,{status:b.dataset.s,doneTs:b.dataset.s==='resuelto'?Date.now():null});close()});
+}
+function loginForm(){
+  const s=$('#sheet');openId=null;draft=null;s.classList.add('show');
+  s.innerHTML=`<h2>Acceso de administradores</h2><small class="mut">Solo para el equipo autorizado. Con tu cuenta puedes cambiar el estado de los reportes y eliminarlos.</small>
+  <form id="lf" autocomplete="on"><label for="em">Correo</label><input id="em" type="email" autocomplete="username" required placeholder="correo@ejemplo.com">
+  <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>
+  <small id="er" role="alert"></small>
+  <div class="sh-actions"><button class="btn p big" id="go" type="submit">Entrar</button><button class="btn big" id="no" type="button">Cancelar</button></div></form>`;
+  $('#no').onclick=close;$('#em').focus();
+  $('#lf').onsubmit=async e=>{
+    e.preventDefault();const go=$('#go');go.disabled=true;go.textContent='Entrando…';$('#er').textContent='';
+    try{await Storage.auth.login($('#em').value.trim(),$('#pw').value);close()}
+    catch(err){
+      const c=err&&err.code||'';
+      $('#er').textContent=/too-many/.test(c)?'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.':/network/.test(c)?'No hay conexión. Revisa tu internet.':'Correo o contraseña incorrectos.';
+      go.disabled=false;go.textContent='Entrar';
+    }
+  };
 }
 function close(){openId=null;draft=null;$('#sheet').classList.remove('show');draw()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;close()});

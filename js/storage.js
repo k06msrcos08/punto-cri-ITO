@@ -8,10 +8,17 @@ const Storage=(()=>{
   if(cloud){
     firebase.initializeApp(FIREBASE_CONFIG);
     const col=firebase.firestore().collection('reportes');
-    const fail=e=>{console.error(e);const b=document.getElementById('ban');if(b){b.textContent='Error con Firebase: revisa tu configuración y las reglas de Firestore.';b.style.display='block'}};
+    const fail=e=>{console.error(e);const b=document.getElementById('ban');if(b){b.textContent=(e&&e.code==='permission-denied')?'Firebase no permitió esta acción. Las acciones de administrador requieren iniciar sesión con una cuenta autorizada.':'Error con Firebase: revisa tu configuración y las reglas de Firestore.';b.style.display='block';setTimeout(()=>{b.style.display='none'},8000)}};
+    const au=typeof firebase.auth==='function'?firebase.auth():null;
     return{
       mode:'nube',
       userId:uid,
+      auth:{
+        available:!!au,
+        onChange(f){au.onAuthStateChanged(u=>f(u?u.email:null))},
+        login(email,pass){return au.signInWithEmailAndPassword(email,pass)},
+        logout(){return au.signOut()}
+      },
       subscribe(f){col.onSnapshot(s=>f(s.docs.map(d=>({id:d.id,...d.data()}))),fail)},
       async add(r){try{await col.add(r)}catch(e){fail(e)}},
       async update(id,data){
@@ -35,6 +42,7 @@ const Storage=(()=>{
   return{
     mode:'local',
     userId:uid,
+    auth:{available:false},
     subscribe(f){subs.push(f);f(read())},
     async add(r){const l=read();r.id='r'+Date.now()+Math.random().toString(36).slice(2,6);l.push(r);write(l);notify()},
     async update(id,data){
