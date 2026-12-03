@@ -1,5 +1,5 @@
 // Lógica de la interfaz
-let openId=null,showRes=false,reports=[],uid='local',admin=false,tab='map',zoom=1,draft=null,cat=null,lf='activos',lc='todas';
+let openId=null,showRes=false,reports=[],uid='local',admin=false,tab='map',view={z:1,x:0,y:0,set:false},draft=null,cat=null,lf='activos',lc='todas';
 const $=s=>document.querySelector(s);
 const esc=s=>{const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
 const ban=t=>{const b=$('#ban');b.textContent=t;b.style.display='block'};
@@ -35,27 +35,90 @@ function draw(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
   const m=$('#main');m.className=tab;
   if(tab==='map'){
-    const keep=$('#scroll');const sl=keep?keep.scrollLeft:0,st=keep?keep.scrollTop:0;
     const nres=cnt('resuelto');
     m.innerHTML=`<div id="mapwrap">
-      <div id="scroll"><div id="stage" style="width:${zoom*100}%"><img src="img/croquis.jpg" alt="Croquis del Instituto Tecnológico de Oaxaca"><svg viewBox="0 0 1 1" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><polygon points="${POLY.map(p=>p.join(',')).join(' ')}" fill="rgba(27,107,71,.05)" stroke="#1b6b47" stroke-width=".004" stroke-dasharray=".01 .008" vector-effect="non-scaling-stroke"/></svg>${pins()}</div></div>
+      <div id="scroll"><div id="stage"><img src="img/croquis.jpg" alt="Croquis del Instituto Tecnológico de Oaxaca" draggable="false"><svg viewBox="0 0 1 1" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><polygon points="${POLY.map(p=>p.join(',')).join(' ')}" fill="rgba(27,107,71,.05)" stroke="#1b6b47" stroke-width=".004" stroke-dasharray=".01 .008" vector-effect="non-scaling-stroke"/></svg>${pins()}</div></div>
       <div class="float legend"><span><i style="background:${ST.pendiente[1]}"></i>${cnt('pendiente')} pendientes</span><span><i style="background:${ST.atencion[1]}"></i>${cnt('atencion')} en atención</span></div>
-      <div class="float zoomc"><button id="zi" aria-label="Acercar">＋</button><button id="zo" aria-label="Alejar">－</button></div>
+      <div class="float zoomc"><button id="zi" aria-label="Acercar" title="Acercar">＋</button><button id="zo" aria-label="Alejar" title="Alejar">－</button><button id="zr" aria-label="Ver todo el campus" title="Ver todo el campus">⤢</button></div>
       <button class="float ${showRes?'on':''}" id="tr">${showRes?'Ocultar':'Ver'} resueltos (${nres})</button>
       <div class="float" id="hint">${HINT}</div></div>`;
-    const sc=$('#scroll');sc.scrollLeft=sl;sc.scrollTop=st;
-    $('#tr').onclick=()=>{showRes=!showRes;draw()};$('#zi').onclick=()=>{zoom=Math.min(4,zoom+.5);draw()};$('#zo').onclick=()=>{zoom=Math.max(1,zoom-.5);draw()};
-    $('#stage').onclick=e=>{
-      const p=e.target.closest('.pin');
-      if(p&&p.dataset.id){detail(p.dataset.id);return}
-      const r=$('#stage img').getBoundingClientRect();
-      const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
-      if(!inside(x,y)){const hn=$('#hint');hn.textContent='Marca dentro del perímetro punteado del campus';hn.classList.add('warn');setTimeout(()=>{hn.textContent=HINT;hn.classList.remove('warn')},3000);return}
-      draft={x,y,place:zoneAt(x,y)};cat=null;form();draw();
-    };
-  }else if(tab==='list'){
+    $('#tr').onclick=()=>{showRes=!showRes;draw()};
+    mapView();
+    }else if(tab==='list'){
     list(m);
   }else stats(m);
+}
+
+// ---- Zoom y desplazamiento del mapa (rueda, arrastre y pellizco) ----
+function mapView(){
+  const sc=$('#scroll'),st=$('#stage'),img=st.querySelector('img');
+  const dims=()=>{const w=sc.clientWidth,h=sc.clientHeight,r=(img.naturalWidth?img.naturalHeight/img.naturalWidth:1.2447);return{w,h,sh:w*r}};
+  const minZ=()=>{const d=dims();return Math.min(1,d.h/d.sh)};
+  const clamp=()=>{
+    const d=dims();view.z=Math.max(minZ(),Math.min(6,view.z));
+    const W=d.w*view.z,H=d.sh*view.z;
+    view.x=W<=d.w?(d.w-W)/2:Math.min(0,Math.max(d.w-W,view.x));
+    view.y=H<=d.h?(d.h-H)/2:Math.min(0,Math.max(d.h-H,view.y));
+  };
+  const apply=(anim)=>{
+    clamp();st.classList.toggle('anim',!!anim);
+    st.style.setProperty('--z',view.z);
+    st.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`;
+  };
+  // zoom manteniendo fijo el punto (cx,cy) en pantalla
+  const zoomAt=(f,cx,cy,anim)=>{
+    const z0=view.z,z1=Math.max(minZ(),Math.min(6,z0*f)),k=z1/z0;
+    view.x=cx-(cx-view.x)*k;view.y=cy-(cy-view.y)*k;view.z=z1;apply(anim);
+  };
+  const center=()=>({x:sc.clientWidth/2,y:sc.clientHeight/2});
+  if(!view.set){view.z=1;view.x=0;view.y=0;view.set=true}
+  apply(false);
+  if(!img.complete)img.addEventListener('load',()=>apply(false),{once:true});
+  $('#zi').onclick=()=>{const c=center();zoomAt(1.5,c.x,c.y,true)};
+  $('#zo').onclick=()=>{const c=center();zoomAt(1/1.5,c.x,c.y,true)};
+  $('#zr').onclick=()=>{view.z=minZ();view.x=0;view.y=0;apply(true)};
+  // rueda del ratón
+  let wf=1,wx=0,wy=0,raf=0;
+  sc.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const r=sc.getBoundingClientRect();wx=e.clientX-r.left;wy=e.clientY-r.top;
+    const dy=e.deltaMode===1?e.deltaY*33:e.deltaY;
+    wf*=Math.exp(-dy*0.0016);
+    if(!raf)raf=requestAnimationFrame(()=>{raf=0;const f=wf;wf=1;zoomAt(f,wx,wy,false)});
+  },{passive:false});
+  sc.addEventListener('contextmenu',e=>e.preventDefault());
+  // arrastre (clic derecho, central o izquierdo) y pellizco
+  const ptr=new Map();let moved=false,startX=0,startY=0,pinch=null,btn=0;
+  sc.addEventListener('pointerdown',e=>{
+    ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});btn=e.button;
+    if(ptr.size===1){moved=false;startX=e.clientX;startY=e.clientY}
+    if(ptr.size===2){const [p,q]=[...ptr.values()];pinch={d:Math.hypot(p.x-q.x,p.y-q.y),cx:(p.x+q.x)/2,cy:(p.y+q.y)/2};moved=true}
+    if(e.button===2||e.button===1){moved=true;sc.setPointerCapture(e.pointerId);sc.classList.add('drag');e.preventDefault()}
+  });
+  sc.addEventListener('pointermove',e=>{
+    const p=ptr.get(e.pointerId);if(!p)return;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+    if(ptr.size===2&&pinch){
+      const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,r=sc.getBoundingClientRect();
+      view.x+=cx-pinch.cx;view.y+=cy-pinch.cy;
+      zoomAt(d/pinch.d,cx-r.left,cy-r.top,false);pinch.d=d;pinch.cx=cx;pinch.cy=cy;return;
+    }
+    if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>5){moved=true;try{sc.setPointerCapture(e.pointerId)}catch(_){}sc.classList.add('drag')}
+    if(moved&&ptr.size===1){view.x+=dx;view.y+=dy;apply(false)}
+  });
+  const end=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(!ptr.size){sc.classList.remove('drag');setTimeout(()=>{moved=false},0)}};
+  sc.addEventListener('pointerup',end);sc.addEventListener('pointercancel',end);
+  window.addEventListener('resize',()=>{if($('#scroll')===sc)apply(false)});
+  // clic: abrir reporte o crear uno nuevo (solo si no fue un arrastre)
+  st.onclick=e=>{
+    if(moved||btn!==0)return;
+    const p=e.target.closest('.pin');
+    if(p&&p.dataset.id){detail(p.dataset.id);return}
+    const r=img.getBoundingClientRect();
+    const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+    if(!inside(x,y)){const hn=$('#hint');hn.textContent='Marca dentro del perímetro punteado del campus';hn.classList.add('warn');setTimeout(()=>{hn.textContent=HINT;hn.classList.remove('warn')},3000);return}
+    draft={x,y,place:zoneAt(x,y)};cat=null;form();draw();
+  };
 }
 
 function list(m){
