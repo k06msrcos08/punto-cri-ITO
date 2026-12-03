@@ -13,7 +13,7 @@ Mapa colaborativo de incidencias ambientales del Instituto Tecnológico de Oaxac
 - js/firebase-config.js: datos de tu proyecto Firebase
 - js/storage.js: guardado de reportes (Firebase o localStorage)
 - js/app.js: mapa, formulario, lista y estadísticas
-- img/croquis.jpg: croquis del ITO
+- img/croquis.jpg: croquis del ITO en alta definición (3456 px de ancho)
 - docs/Documentacion_Punto_Cri-ITO.docx: documentación del proyecto
 
 ## Administrador
@@ -25,16 +25,3 @@ La plataforma no pide nombre, correo ni teléfono. Cada dispositivo genera un id
 ## Importante
 Con localStorage los reportes se guardan solo en el navegador de cada persona. Con Firebase configurado, todos ven los mismos reportes en tiempo real.
 Las reglas de Firestore y el PIN son suficientes para una demostración; para uso institucional se recomienda autenticación con cuentas institucionales.
-
-## Encuesta de diagnóstico
-- Página: encuesta.html (usa js/encuesta.js y css/encuesta.css). Es anónima y alimenta los indicadores del capítulo 7 del documento.
-- Código QR: img/QR_encuesta.png (apunta a https://k06msrcos08.github.io/punto-cri-ITO/encuesta.html; verifica que ese enlace abra antes de imprimirlo).
-- Las respuestas se guardan en la colección "encuestas" de Firestore. Agrega esta regla en Firestore > Reglas, dentro de "match /databases/{database}/documents":
-
-    match /encuestas/{id} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(['rel','carrera','turno','freq','probs','reporta','medio','porque','rapidez','usaria','motiv','ts']);
-      allow update, delete: if false;
-    }
-
-- En la pestaña "Resultados" se ven los porcentajes, el margen de error y el botón para descargar el CSV.
