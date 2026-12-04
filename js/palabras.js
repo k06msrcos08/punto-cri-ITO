@@ -15,10 +15,11 @@ const PALABRAS = [
   'caca','kaka','cacas','popo','pedorro','pedorra',
   // insultos y términos sexuales
   'prosti','prostis','prostituta','prostituto','prostitucion','piruja','pirujo','pirujas','ramera','golfa','guarra','furcia',
-  'pene','vagina','tetas','nalgas','chichis','sexo','porno','pornografia'
+  'pene','vagina','tetas','nalgas','chichis','sexo','porno','pornografia',
+  'pito','pitito','chupa','chupar','chupando','chupame','mamando','masturbar','masturbacion','cogiendo','cogieron','culiar','culiando','semen','orgasmo','eyacular'
 ];
 const RAICES = [
-  'pendej','chinga','chingon','cabron','mierd','fuck','shit','bitch','asshole','pelotud'
+  'pendej','chinga','chingon','cabron','mierd','fuck','shit','bitch','asshole','pelotud','chupap','masturb'
 ];
 
 // Palabras de violencia sexual. Se bloquean con un mensaje distinto: este mapa es público
