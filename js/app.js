@@ -1,5 +1,5 @@
 // Lógica de la interfaz
-let openId=null,showRes=false,reports=[],uid='local',admin=false,adminEmail=null,tab='map',view={z:1,x:0,y:0,set:false},draft=null,cat=null,lf='activos',lc='todas';
+let openId=null,showRes=false,reports=[],uid='local',admin=false,role=null,adminEmail=null,tab='map',view={z:1,x:0,y:0,set:false},draft=null,cat=null,lf='activos',lc='todas';
 const $=s=>document.querySelector(s);
 const esc=s=>{const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
 const ban=t=>{const b=$('#ban');b.textContent=t;b.style.display='block'};
@@ -13,22 +13,36 @@ function init(){
   uid=Storage.userId();
   const lv=$('#live');lv.textContent=Storage.mode==='nube'?'En vivo':'Solo en este equipo';if(Storage.mode!=='nube')lv.classList.add('off');
   const A=Storage.auth;
-  const paintAdm=()=>{const b=$('#adm');b.textContent=admin?'🔓 Admin':'🔒 Admin';b.classList.toggle('p',admin);b.title=admin&&adminEmail?'Sesión: '+adminEmail+' (clic para salir)':'Iniciar sesión como administrador'};
+  const paintAdm=()=>{
+    const b=$('#adm');
+    if(A.available){b.style.display=role?'':'none';b.textContent=admin?'🔓 Admin · Salir':'Salir';b.classList.toggle('p',admin);b.title=adminEmail?'Sesión: '+adminEmail:''}
+    else{b.textContent=admin?'🔓 Admin':'🔒 Admin';b.classList.toggle('p',admin);b.title='Acceso de administrador (modo local)'}
+  };
   const refresh=()=>{paintAdm();draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)};
+  const nuevos=l=>{reports=l;draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)};
+  $('#scrim').onclick=close;
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('show'))close()});
   if(A.available){
-    // Administración con cuentas de Firebase (correo y contraseña)
-    A.onChange(email=>{admin=!!email;adminEmail=email;refresh()});
-    $('#adm').onclick=()=>{if(admin){A.logout()}else loginForm()};
+    // Con Firebase: todos inician sesión. El rol (administrador, revisión o estudiante) lo decide la cuenta.
+    gate('wait');
+    A.onChange(i=>{
+      if(!i){role=null;admin=false;adminEmail=null;uid=Storage.userId();Storage.stop();reports=[];close();paintAdm();gate('login');return}
+      adminEmail=i.email;
+      if(i.rol==='admin'||i.rol==='lector'||i.rol==='estudiante'){
+        role=i.rol;admin=role==='admin';uid=i.uid;gate(null);paintAdm();Storage.subscribe(nuevos);draw();
+      }else{
+        role=null;admin=false;Storage.stop();reports=[];paintAdm();gate(i.rol==='sinverificar'?'verify':'noaccess',i);
+      }
+    });
+    $('#adm').onclick=()=>A.logout();
   }else{
-    // Sin Firebase (modo local): se usa el PIN de data.js
+    // Sin Firebase (modo local): se usa el PIN de data.js, solo para pruebas
     $('#adm').onclick=()=>{
       if(admin){admin=false}else{const p=prompt('PIN de administrador:');if(p===ADMIN_PIN)admin=true;else if(p!==null)alert('PIN incorrecto')}
       refresh();
     };
+    Storage.subscribe(nuevos);
   }
-  $('#scrim').onclick=close;
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('show'))close()});
-  Storage.subscribe(l=>{reports=l;draw();if(openId&&$('#sheet').classList.contains('show'))detail(openId)});
 }
 const save=r=>Storage.add(r);
 const patch=(id,d)=>Storage.update(id,d);
@@ -47,7 +61,7 @@ function draw(){
   if(tab==='map'){
     const nres=cnt('resuelto');
     m.innerHTML=`<div id="mapwrap">
-      <div id="scroll"><div id="stage"><img src="img/croquis.jpg" alt="Croquis del Instituto Tecnológico de Oaxaca" draggable="false"><svg viewBox="0 0 1 1" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><polygon points="${POLY.map(p=>p.join(',')).join(' ')}" fill="rgba(27,107,71,.05)" stroke="#1b6b47" stroke-width=".004" stroke-dasharray=".01 .008" vector-effect="non-scaling-stroke"/></svg>${pins()}</div></div>
+      <div id="scroll"><div id="stage"><img src="img/croquis.jpg" alt="Croquis del Instituto Tecnológico de Oaxaca" draggable="false"><svg viewBox="0 0 1 1" preserveAspectRatio="none" style="position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;pointer-events:none"><polygon points="${POLY.map(p=>p.join(',')).join(' ')}" fill="rgba(27,107,71,.05)" stroke="#1b6b47" stroke-width=".004" stroke-dasharray=".01 .008" vector-effect="non-scaling-stroke"/></svg>${pins()}</div></div>
       <div class="float legend"><span><i style="background:${ST.pendiente[1]}"></i>${cnt('pendiente')} pendientes</span><span><i style="background:${ST.atencion[1]}"></i>${cnt('atencion')} en atención</span></div>
       <div class="float zoomc"><button id="zi" aria-label="Acercar" title="Acercar">＋</button><button id="zo" aria-label="Alejar" title="Alejar">－</button><button id="zr" aria-label="Ver todo el campus" title="Ver todo el campus">⤢</button></div>
       <button class="float ${showRes?'on':''}" id="tr">${showRes?'Ocultar':'Ver'} resueltos (${nres})</button>
@@ -129,6 +143,7 @@ function mapView(){
     if(moved||btn!==0)return;
     const p=e.target.closest('.pin');
     if(p&&p.dataset.id){detail(p.dataset.id);return}
+    if(role==='lector'){const hn=$('#hint');hn.textContent='Tu cuenta es de solo lectura: no puede crear reportes.';hn.classList.add('warn');setTimeout(()=>{hn.textContent=HINT;hn.classList.remove('warn')},3000);return}
     const r=img.getBoundingClientRect();
     const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
     if(!inside(x,y)){const hn=$('#hint');hn.textContent='Marca dentro del perímetro punteado del campus';hn.classList.add('warn');setTimeout(()=>{hn.textContent=HINT;hn.classList.remove('warn')},3000);return}
@@ -168,11 +183,11 @@ function stats(m){
 }
 
 function form(){
-  const s=$('#sheet');s.classList.add('show');
+  const s=$('#sheet');s.classList.add('show');document.body.classList.add('sh-open');
   s.innerHTML=`<h2>Nuevo reporte</h2><label>¿Qué pasa?</label><div class="cats">${Object.entries(CATS).map(([k,v])=>`<button data-c="${k}"><span>${v[0]}</span>${v[1]}</button>`).join('')}</div>
   <div class="zone">📍 <span>Zona detectada: <b>${esc(draft.place)}</b></span></div>
   <label for="ds">Descripción breve</label><textarea id="ds" rows="3" maxlength="300" placeholder="Ej. No hay agua en los baños (planta alta)"></textarea>
-  <small class="mut" style="display:block;margin-top:6px">🔒 Reporte anónimo: no escribas nombres ni datos personales. Se guarda solo la ubicación, la categoría y tu descripción.</small>
+  <small class="mut" style="display:block;margin-top:6px">${Storage.mode==='nube'?'🔒 Los administradores pueden ver quién hizo este reporte; los demás usuarios no. No escribas nombres ni datos personales.':'🔒 Reporte anónimo: no escribas nombres ni datos personales.'}</small>
   <div class="sh-actions"><button class="btn p big" id="ok">Enviar reporte</button><button class="btn big" id="no">Cancelar</button></div><small id="er"></small>`;
   s.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;s.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
   $('#no').onclick=close;
@@ -189,35 +204,97 @@ function form(){
 function detail(id){
   openId=id;
   const r=reports.find(x=>x.id===id);if(!r)return;
-  const s=$('#sheet');s.classList.add('show');draft=null;
+  const s=$('#sheet');s.classList.add('show');document.body.classList.add('sh-open');draft=null;
   const voted=(r.voters||[]).includes(uid),nv=(r.voters||[]).length;
   s.innerHTML=`<div class="sh-head"><div class="av" style="background:${CATCOL[r.cat]||'#888'}22">${CATS[r.cat][0]}</div><div><h2>${CATS[r.cat][1]}</h2>${stag(r.status)}</div></div>
   <p style="margin:6px 0">${esc(r.desc)}</p><small class="mut">📍 ${esc(r.place)} · ${new Date(r.ts).toLocaleString('es-MX')}</small>
-  <div class="sh-actions"><button class="btn p big" id="vt">${voted?'✅ Ya lo viste ('+nv+') · quitar':'👍 Yo también lo vi ('+nv+')'}</button><button class="btn big" id="cl">Cerrar</button></div>
+  ${admin?'<div id="au" class="zone" style="margin-top:10px">👤 <span>Reportó: cargando…</span></div>':''}
+  <div class="sh-actions">${role==='lector'?`<small class="mut">👍 ${nv} personas lo vieron</small>`:`<button class="btn p big" id="vt">${voted?'✅ Ya lo viste ('+nv+') · quitar':'👍 Yo también lo vi ('+nv+')'}</button>`}<button class="btn big" id="cl">Cerrar</button></div>
   ${admin?`<label>Estado (solo administrador)</label><div class="sh-actions" style="margin-top:0">${Object.entries(ST).map(([k,v])=>`<button class="btn ${r.status===k?'p':''}" data-s="${k}">${v[0]}</button>`).join('')}<button class="btn danger" id="dl">🗑️ Eliminar</button></div>`:''}`;
   $('#cl').onclick=close;
-  $('#vt').onclick=()=>patch(id,voted?{unvoters:[uid]}:{voters:[uid]});
+  const vt=$('#vt');if(vt)vt.onclick=()=>patch(id,voted?{unvoters:[uid]}:{voters:[uid]});
+  if(admin)Storage.autor(id).then(nc=>{const el=$('#au');if(el&&openId===id)el.lastElementChild.textContent=nc?('Reportó: '+nc):'Reportó: sin registro (reporte anterior al inicio de sesión)'});
   const dl=$('#dl');if(dl)dl.onclick=async()=>{if(!confirm('¿Eliminar este reporte definitivamente?'))return;await remove(id);close()};
   s.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{await patch(id,{status:b.dataset.s,doneTs:b.dataset.s==='resuelto'?Date.now():null});close()});
 }
-function loginForm(){
-  const s=$('#sheet');openId=null;draft=null;s.classList.add('show');
-  s.innerHTML=`<h2>Acceso de administradores</h2><small class="mut">Solo para el equipo autorizado. Con tu cuenta puedes cambiar el estado de los reportes y eliminarlos.</small>
-  <form id="lf" autocomplete="on"><label for="em">Correo</label><input id="em" type="email" autocomplete="username" required placeholder="correo@ejemplo.com">
-  <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>
-  <small id="er" role="alert"></small>
-  <div class="sh-actions"><button class="btn p big" id="go" type="submit">Entrar</button><button class="btn big" id="no" type="button">Cancelar</button></div></form>`;
-  $('#no').onclick=close;$('#em').focus();
-  $('#lf').onsubmit=async e=>{
-    e.preventDefault();const go=$('#go');go.disabled=true;go.textContent='Entrando…';$('#er').textContent='';
-    try{await Storage.auth.login($('#em').value.trim(),$('#pw').value);close()}
-    catch(err){
-      const c=err&&err.code||'';
-      $('#er').textContent=/too-many/.test(c)?'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.':/network/.test(c)?'No hay conexión. Revisa tu internet.':'Correo o contraseña incorrectos.';
-      go.disabled=false;go.textContent='Entrar';
+// ---- Pantalla de acceso (estudiantes, revisión y administradores) ----
+const LOGO='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5c-5.8 0-10.5 4.5-10.5 10.2 0 7.3 8.2 14.2 9.9 15.6.4.3.9.3 1.3 0 1.7-1.4 9.8-8.3 9.8-15.6C26.5 7 21.8 2.5 16 2.5z" fill="currentColor"/><path d="M11.5 15.5c0-3.4 2.4-5.8 6.6-6.2.3 4.2-1.8 7-5.4 7.4M12.2 17.2c1.6-2.2 3.6-3.6 5.9-4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+let gtab='in',gnote='';
+const errAuth=e=>{
+  const c=(e&&e.code)||'';
+  if(c==='app/numero-invalido')return'Escribe tu número de control (8 dígitos) o tu correo @'+Storage.dominio+'.';
+  if(/email-already-in-use/.test(c))return'Ese número de control ya tiene una cuenta. Entra con tu contraseña o usa "Olvidé mi contraseña".';
+  if(/weak-password/.test(c))return'La contraseña es muy débil. Usa al menos 8 caracteres.';
+  if(/too-many/.test(c))return'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+  if(/network/.test(c))return'No hay conexión. Revisa tu internet.';
+  if(/invalid-email/.test(c))return'Escribe tu número de control (8 dígitos) o un correo válido.';
+  if(/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c))return'Número de control o contraseña incorrectos.';
+  return'No se pudo completar. Inténtalo de nuevo.';
+};
+function gate(mode,info){
+  let g=$('#gate');
+  if(!mode){if(g)g.remove();return}
+  if(!g){g=document.createElement('div');g.id='gate';document.body.appendChild(g)}
+  const A=Storage.auth,msg=gnote;gnote='';
+  const card=inner=>{g.innerHTML=`<div class="g-card"><div class="g-brand">${LOGO}<div><h1>Punto Cri-ITO</h1><small class="mut">Mapa colaborativo de incidencias</small></div></div>${inner}</div>`};
+  const err=t=>{const e=$('#gerr');if(e)e.textContent=t||''};
+  if(mode==='wait'){card('<p class="mut" style="margin:10px 0 0">Cargando…</p>');return}
+  if(mode==='verify'){
+    const [n,d]=(info.email||'').split('@'),m=n.length>4?n.slice(0,2)+'••••'+n.slice(-2):n;
+    card(`<h2>Revisa tu correo</h2><p>Enviamos un enlace de verificación a <b>${esc(m+'@'+d)}</b>. Ábrelo y después pulsa el botón.</p>
+    <small class="mut">Si no lo ves en unos minutos, revisa la carpeta de Spam o correo no deseado.</small>
+    <small id="gerr" class="g-err" role="alert">${esc(msg)}</small>
+    <div class="sh-actions"><button class="btn p big" id="g-ok">Ya lo verifiqué</button><button class="btn big" id="g-re">Reenviar enlace</button></div>
+    <button class="g-link" id="g-out">Salir</button>`);
+    $('#g-ok').onclick=async()=>{
+      try{gnote='Todavía no aparece verificado. Abre el enlace del correo y vuelve a intentarlo.';await A.refresh()}catch(e){gnote='';err(errAuth(e))}
+    };
+    $('#g-re').onclick=async()=>{try{await A.resend();gnote='Enlace reenviado. Revisa también Spam.';gate('verify',info)}catch(e){gnote='';err(errAuth(e))}};
+    $('#g-out').onclick=()=>A.logout();
+    return;
+  }
+  if(mode==='noaccess'){
+    card(`<h2>Esta cuenta no tiene acceso</h2><p>Punto Cri-ITO es para estudiantes (número de control) y docentes del ITO. Si crees que es un error, avisa a los administradores.</p>
+    <div class="sh-actions"><button class="btn p big" id="g-out">Salir</button></div>`);
+    $('#g-out').onclick=()=>A.logout();
+    return;
+  }
+  // mode==='login'
+  const up=gtab==='up';
+  card(`<div class="g-tabs"><button data-g="in" class="${up?'':'on'}">Entrar</button><button data-g="up" class="${up?'on':''}">Crear cuenta</button></div>
+  <form id="gf" autocomplete="on" novalidate>
+    <label for="g-id">${up?'Número de control o correo institucional':'Número de control o correo'}</label>
+    <input id="g-id" autocomplete="username"  autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${up?'24160000 o nombre@'+Storage.dominio:'Número de control o correo'}">
+    <label for="g-pw">Contraseña</label>
+    <input id="g-pw" type="password" autocomplete="${up?'new-password':'current-password'}" ${up?'placeholder="Mínimo 8 caracteres"':''}>
+    ${up?`<label for="g-pw2">Repite la contraseña</label><input id="g-pw2" type="password" autocomplete="new-password">
+    <small class="g-note" style="display:block;margin-top:10px">Te enviaremos un enlace de verificación a tu correo institucional (número de control + @${esc(Storage.dominio)}, o tu correo completo si eres docente). Los administradores pueden ver quién hizo cada reporte; los demás usuarios no.</small>`:''}
+    <small id="gerr" class="g-err" role="alert">${esc(msg)}</small>
+    <div class="sh-actions"><button class="btn p big" id="g-go" type="submit" style="width:100%">${up?'Crear cuenta':'Entrar'}</button></div>
+    ${up?'':'<button class="g-link" id="g-fp" type="button">Olvidé mi contraseña</button>'}
+  </form>`);
+  g.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{gtab=b.dataset.g;gate('login')});
+  const fp=$('#g-fp');
+  if(fp)fp.onclick=async()=>{
+    const id=$('#g-id').value.trim();
+    if(!id){err('Escribe primero tu número de control.');return}
+    try{await A.reset(id)}catch(e){if(!/user-not-found|invalid-email/.test((e&&e.code)||'')){err(errAuth(e));return}}
+    const e2=$('#gerr');e2.className='g-err g-ok';e2.textContent='Si la cuenta existe, te enviamos un enlace para cambiar la contraseña. Revisa tu correo (y Spam).';
+  };
+  $('#gf').onsubmit=async ev=>{
+    ev.preventDefault();
+    const id=$('#g-id').value.trim(),pw=$('#g-pw').value,btn=$('#g-go');
+    if(!id||!pw){err('Escribe tu número de control y tu contraseña.');return}
+    if(up){
+      if(!A.esCuenta(id)){err(errAuth({code:'app/numero-invalido'}));return}
+      if(pw.length<8){err('La contraseña debe tener al menos 8 caracteres.');return}
+      if(pw!==$('#g-pw2').value){err('Las contraseñas no coinciden.');return}
     }
+    btn.disabled=true;btn.textContent=up?'Creando cuenta…':'Entrando…';err('');
+    try{await (up?A.signUp(id,pw):A.login(id,pw))}
+    catch(e){err(errAuth(e));btn.disabled=false;btn.textContent=up?'Crear cuenta':'Entrar'}
   };
 }
-function close(){openId=null;draft=null;$('#sheet').classList.remove('show');draw()}
+function close(){openId=null;draft=null;$('#sheet').classList.remove('show');document.body.classList.remove('sh-open');draw()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;close()});
 init();
