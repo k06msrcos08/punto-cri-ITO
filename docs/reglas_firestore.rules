@@ -13,10 +13,20 @@ service cloud.firestore {
         ];
     }
 
+    // Respaldo en el servidor del filtro de la página: palabras ofensivas,
+    // teléfonos, correos y enlaces. (El filtro completo está en js/palabras.js)
+    function textoNoPermitido(t) {
+      let s = t.lower();
+      return s.matches('.*\\b(pendej[a-z]*|ching[a-z]*|put[ao][a-z]*|mierd[a-z]*|cabr[oó]n[a-z]*|verga[s]?|culer[oa][s]?|marica|maric[oó]n|joto[s]?|fuck[a-z]*|shit|bitch|hdp|ptm|ctm)\\b.*')
+        || s.matches('.*[0-9]{7,}.*')
+        || s.matches('.*(https?:|www\\.|@).*');
+    }
+
     match /reportes/{id} {
       allow read: if true;
       allow create: if request.resource.data.desc is string
-                    && request.resource.data.desc.size() <= 300;
+                    && request.resource.data.desc.size() <= 300
+                    && !textoNoPermitido(request.resource.data.desc);
       // Cualquiera puede votar (solo cambia "voters"); el resto lo hacen los administradores.
       allow update: if esAdmin()
                     || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voters']);
