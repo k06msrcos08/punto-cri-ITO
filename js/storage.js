@@ -25,6 +25,7 @@ const Storage=(()=>{
     const db=firebase.firestore();
     const col=db.collection('reportes');
     const au=typeof firebase.auth==='function'?firebase.auth():null;
+    if(au)au.languageCode='es'; // correos de verificación y de contraseña en español
     let user=null,unsub=null,emitir=()=>{};
 
     const fail=e=>{
