@@ -179,6 +179,8 @@ function form(){
   $('#ok').onclick=async()=>{
     const ds=$('#ds').value.trim();
     if(!cat||!ds){$('#er').textContent='Elige un tipo de problema y escribe una descripción.';return}
+    const rev=Moderacion.revisar(ds);
+    if(rev){$('#er').textContent=rev;return}
     await save({cat,place:draft.place,desc:ds,x:draft.x,y:draft.y,status:'pendiente',voters:[uid],ts:Date.now()});
     close();
   };
