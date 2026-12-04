@@ -7,9 +7,11 @@ const Moderacion=(()=>{
     .replace(/[0134578@$!]/g,c=>LEET[c]);
   // reduce letras repetidas: "puuuuta" -> "puta"
   const colapsa=w=>w.replace(/(.)\1+/g,'$1');
-  const limpia=w=>colapsa(w.replace(/ñ/g,'n'));
+  const limpia=w=>colapsa(w.replace(/ñ/g,'n').replace(/k/g,'c'));
   const exactas=new Set(PALABRAS.map(limpia));
   const raices=RAICES.map(limpia);
+  const sensibles=new Set(SENSIBLES.map(limpia));
+  const MSG_SENSIBLE='Este mapa es público y anónimo: no es el lugar para casos de violencia sexual, abuso o acoso. Si es una situación así, busca a una autoridad del instituto o llama al 911. Si hablas de otra cosa (por ejemplo, una cerradura forzada), usa otras palabras.';
   const prohibida=w=>{
     if(!w)return false;
     const c=limpia(w);
@@ -32,6 +34,7 @@ const Moderacion=(()=>{
     // 2) Lenguaje ofensivo
     const n=norm(t);
     const tokens=n.split(/[^a-zñ]+/).filter(Boolean);
+    for(const w of tokens)if(sensibles.has(limpia(w)))return MSG_SENSIBLE;
     for(const w of tokens)if(prohibida(w))return 'Tu descripción tiene lenguaje no permitido. Descríbelo sin groserías para que se pueda atender.';
     // letras separadas: "p u t a" o "p.u.t.a"
     let racha='';
